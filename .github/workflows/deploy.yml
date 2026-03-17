@@ -1,0 +1,30 @@
+name: Deploy
+on:
+  push:
+    branches: [prod]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy on EC2
+        run: |
+          echo "${{ secrets.AWS_SSH_PRIVATE_KEY }}" > key.pem
+          chmod 600 key.pem
+          ssh -o StrictHostKeyChecking=no -i key.pem ${{ secrets.AWS_EC2_USER }}@${{ secrets.AWS_EC2_HOST }} << 'EOF'
+            cd ~/gymtrack
+            git fetch origin prod
+            git checkout prod
+            git pull origin prod
+            docker build -t gymtrack:latest .
+            docker stop gymtrack || true
+            docker rm gymtrack || true
+            docker run -d \
+              --name gymtrack \
+              -p 80:3000 \
+              --env-file ~/.env.gymtrack \
+              --restart unless-stopped \
+              gymtrack:latest
+            docker image prune -f
+          EOF
+          rm -f key.pem
